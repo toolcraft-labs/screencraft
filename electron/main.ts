@@ -28,6 +28,8 @@ import type {
   CaptureSourcesResult,
   CropRegion,
   DisplayMetrics,
+  EditorAnnotation,
+  LiveOverlayStroke,
   OverlayCommand,
   OverlayState,
   ScreenPermissionStatus,
@@ -59,6 +61,13 @@ let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let activeOverlayDisplay: Electron.Display | null = null;
 let lastOverlayState: OverlayState | null = null;
+let overlayExpandedForCanvas = false;
+let recordedLiveStrokes: LiveOverlayStroke[] = [];
+let activeCaptureContext: {
+  sourceKind: 'screen' | 'window';
+  displayBounds: { x: number; y: number; width: number; height: number };
+  windowBounds: { x: number; y: number; width: number; height: number };
+} | null = null;
 let regionWindow: BrowserWindow | null = null;
 let appTray: Tray | null = null;
 let pendingRegionResolve: ((region: CaptureRegion | null) => void) | null = null;
@@ -244,21 +253,34 @@ async function focusCaptureTarget(
         Add-Type @"
         using System;
         using System.Runtime.InteropServices;
+        public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
         public static class WinFocus {
           [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
           [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+          [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
         }
 "@
         $h = [IntPtr]::new(${hwnd})
         [WinFocus]::ShowWindow($h, 9) | Out-Null
         [WinFocus]::SetForegroundWindow($h) | Out-Null
+        $r = New-Object RECT
+        if ([WinFocus]::GetWindowRect($h, [ref]$r)) {
+          Write-Output "$($r.Left),$($r.Top),$($r.Right - $r.Left),$($r.Bottom - $r.Top)"
+        }
       `;
-      await runExecFileQuiet(
+      const out = await runExecFileQuiet(
         'powershell.exe',
         ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps],
         1500,
       );
-      return { focused: true };
+      let bounds: { x: number; y: number; width: number; height: number } | undefined;
+      if (out) {
+        const parts = out.split(',').map((v) => Number(v.trim()));
+        if (parts.length === 4 && parts[2] > 20 && parts[3] > 20) {
+          bounds = { x: parts[0], y: parts[1], width: parts[2], height: parts[3] };
+        }
+      }
+      return { focused: true, bounds };
     }
     return { focused: false };
   }
@@ -271,7 +293,23 @@ async function focusCaptureTarget(
       if (wmRes === null) {
         await runExecFileQuiet('xdotool', ['windowactivate', xid], 900);
       }
-      return { focused: true };
+      const xinfo = await runExecFileQuiet('xwininfo', ['-id', xid], 700);
+      let bounds: { x: number; y: number; width: number; height: number } | undefined;
+      if (xinfo) {
+        const ax = /Absolute upper-left X:\s*(-?\d+)/.exec(xinfo);
+        const ay = /Absolute upper-left Y:\s*(-?\d+)/.exec(xinfo);
+        const w = /Width:\s*(\d+)/.exec(xinfo);
+        const h = /Height:\s*(\d+)/.exec(xinfo);
+        if (ax && ay && w && h && Number(w[1]) > 20 && Number(h[1]) > 20) {
+          bounds = {
+            x: Number(ax[1]),
+            y: Number(ay[1]),
+            width: Number(w[1]),
+            height: Number(h[1]),
+          };
+        }
+      }
+      return { focused: true, bounds };
     }
   }
 
@@ -834,21 +872,38 @@ function registerIpcHandlers(): void {
 
     // Navigate directly to the selected Window or Display's foreground app so the user
     // lands right on what they chose to record, then place the bottom bar on that exact screen!
+    recordedLiveStrokes = [];
+    overlayExpandedForCanvas = false;
+    const sourceKind: 'screen' | 'window' =
+      options?.targetSourceKind ??
+      (options?.targetSourceId?.startsWith('window:') ? 'window' : 'screen');
+
     let targetDisplay = initialDisplay;
+    let focusedBounds: { x: number; y: number; width: number; height: number } | undefined;
     if (options?.hideMainWindow) {
       const focused = await focusCaptureTarget(options, initialDisplay);
       if (focused.bounds) {
+        focusedBounds = focused.bounds;
         targetDisplay = resolveTargetDisplay(options?.targetDisplayId, focused.bounds);
       }
     }
 
+    activeCaptureContext = {
+      sourceKind,
+      displayBounds: { ...targetDisplay.bounds },
+      windowBounds: focusedBounds ? { ...focusedBounds } : { ...targetDisplay.bounds },
+    };
+
     const win = createOverlayWindow(targetDisplay);
+    win.setIgnoreMouseEvents(false);
+    win.setContentProtection(true);
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     win.showInactive();
   });
 
   ipcMain.handle('overlay:hide', (_event, options?: { restoreMainWindow?: boolean }) => {
+    overlayExpandedForCanvas = false;
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.close();
       overlayWindow = null;
@@ -875,8 +930,10 @@ function registerIpcHandlers(): void {
   ipcMain.handle('overlay:set-draw-mode', (_event, enabled: boolean) => {
     if (!overlayWindow || overlayWindow.isDestroyed()) return;
     const display = activeOverlayDisplay ?? screen.getPrimaryDisplay();
+    overlayExpandedForCanvas = enabled;
     if (enabled) {
       // Expand transparent overlay to full target display & allow drawings/highlights to appear in capture
+      overlayWindow.setIgnoreMouseEvents(false);
       overlayWindow.setContentProtection(false);
       overlayWindow.setBounds(display.bounds);
       overlayWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -887,10 +944,72 @@ function registerIpcHandlers(): void {
       const overlayH = 108;
       const x = Math.round(display.workArea.x + (display.workArea.width - overlayW) / 2);
       const y = Math.round(display.workArea.y + display.workArea.height - overlayH - 22);
+      overlayWindow.setIgnoreMouseEvents(false);
       overlayWindow.setContentProtection(true);
       overlayWindow.setBounds({ x, y, width: overlayW, height: overlayH });
       overlayWindow.showInactive();
     }
+  });
+
+  ipcMain.handle('overlay:set-passthrough', (_event, passthrough: boolean) => {
+    if (!overlayWindow || overlayWindow.isDestroyed() || !overlayExpandedForCanvas) return;
+    if (passthrough && process.platform !== 'linux') {
+      // Keep drawn highlights visible & captured in Display/Region video while clicks pass through to apps!
+      overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+      overlayWindow.blur();
+    } else {
+      overlayWindow.setIgnoreMouseEvents(false);
+    }
+  });
+
+  ipcMain.on('overlay:sync-strokes', (_event, strokes: LiveOverlayStroke[]) => {
+    recordedLiveStrokes = Array.isArray(strokes) ? strokes : [];
+  });
+
+  ipcMain.handle('overlay:collect-annotations', (_event, durationMs: number): EditorAnnotation[] => {
+    const totalDur = Math.max(500, Math.round(Number(durationMs) || 1000));
+    if (recordedLiveStrokes.length === 0) return [];
+
+    const fallbackBounds = (activeOverlayDisplay ?? screen.getPrimaryDisplay()).bounds;
+    const db = activeCaptureContext?.displayBounds ?? fallbackBounds;
+    const wb =
+      activeCaptureContext?.windowBounds &&
+      activeCaptureContext.windowBounds.width > 20 &&
+      activeCaptureContext.windowBounds.height > 20
+        ? activeCaptureContext.windowBounds
+        : db;
+
+    const out: EditorAnnotation[] = [];
+    for (const s of recordedLiveStrokes) {
+      if (!s.points || s.points.length === 0) continue;
+      if (typeof s.endMs === 'number' && s.endMs - s.startMs < 350) continue;
+      const startMs = Math.max(0, Math.min(totalDur - 100, Math.round(s.startMs || 0)));
+      const endMs = Math.max(
+        startMs + 250,
+        Math.min(totalDur, Math.round(typeof s.endMs === 'number' ? s.endMs : totalDur)),
+      );
+      const kind = s.tool === 'highlighter' ? 'highlight' : s.tool;
+      const points = s.points.map((pt) => {
+        const gx = db.x + pt.x;
+        const gy = db.y + pt.y;
+        return {
+          x: Number(Math.max(0, Math.min(1, (gx - wb.x) / Math.max(1, wb.width))).toFixed(5)),
+          y: Number(Math.max(0, Math.min(1, (gy - wb.y) / Math.max(1, wb.height))).toFixed(5)),
+        };
+      });
+      out.push({
+        id: `live_${s.id}`,
+        kind,
+        startMs,
+        endMs,
+        color: s.color || '#ffd60a',
+        thickness: s.thickness || 'md',
+        points,
+        ...(s.text ? { text: s.text } : {}),
+      });
+    }
+    recordedLiveStrokes = [];
+    return out;
   });
 
   ipcMain.on('overlay:update-state', (_event, state: OverlayState) => {

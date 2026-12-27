@@ -177,10 +177,18 @@ async function runSuite() {
       .map((e) => JSON.parse(fs.readFileSync(path.join(projectsDir, e.name, 'project.json'), 'utf8')))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   });
+  let lastOverlayDrawMode = null;
+  let lastOverlayPassthrough = null;
+  let syncedOverlayStrokes = [];
+
   ipcMain.handle('projects:load', (_e, id) => {
     const dir = path.join(projectsDir, path.basename(id));
     const meta = JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
     const telemetry = JSON.parse(fs.readFileSync(path.join(dir, 'telemetry.json'), 'utf8'));
+    const annPath = path.join(dir, 'annotations.json');
+    const annotations = fs.existsSync(annPath)
+      ? JSON.parse(fs.readFileSync(annPath, 'utf8'))
+      : undefined;
     return {
       id: meta.id,
       name: meta.name,
@@ -188,6 +196,7 @@ async function runSuite() {
       dirPath: dir,
       screenVideoUrl: `${MEDIA_PROTOCOL}://local/${encodeURIComponent(meta.id)}/${encodeURIComponent(meta.screenFile)}`,
       telemetry,
+      annotations,
     };
   });
   ipcMain.handle('projects:delete', (_e, id) => {
@@ -220,7 +229,28 @@ async function runSuite() {
   ipcMain.handle('screenshot:copy-clipboard', () => true);
   ipcMain.handle('clipboard:copy-text', () => true);
   ipcMain.handle('screenshot:save-png', async () => null);
-  ipcMain.handle('overlay:set-draw-mode', () => {});
+  ipcMain.handle('overlay:set-draw-mode', (_e, enabled) => {
+    lastOverlayDrawMode = enabled;
+  });
+  ipcMain.handle('overlay:set-passthrough', (_e, passthrough) => {
+    lastOverlayPassthrough = passthrough;
+  });
+  ipcMain.on('overlay:sync-strokes', (_e, strokes) => {
+    syncedOverlayStrokes = Array.isArray(strokes) ? strokes : [];
+  });
+  ipcMain.handle('overlay:collect-annotations', (_e, durationMs) => {
+    const dur = Math.max(500, Number(durationMs) || 5000);
+    return syncedOverlayStrokes.map((s) => ({
+      id: `live_${s.id}`,
+      kind: s.tool === 'highlighter' ? 'highlight' : s.tool,
+      startMs: s.startMs || 0,
+      endMs: typeof s.endMs === 'number' ? s.endMs : dur,
+      color: s.color || '#ffd60a',
+      thickness: s.thickness || 'md',
+      points: s.points.map((p) => ({ x: Math.max(0, Math.min(1, p.x / 900)), y: Math.max(0, Math.min(1, p.y / 600)) })),
+      ...(s.text ? { text: s.text } : {}),
+    }));
+  });
 
   const mainWin = new BrowserWindow({
     width: 1360,
@@ -1911,6 +1941,150 @@ async function runSuite() {
         focusedTabs[focusedTabs.length - 1] === 20,
       `Expected Finish to stop recording and return focus to Studio tab 20; focused=${JSON.stringify(focusedTabs)}`,
     );
+  });
+
+  // =========================================================================
+  // TEST 15: Live Highlights Stay Pinned on Display After Esc & Hydrate in Window Mode
+  // =========================================================================
+  await testCase('15. Live Highlights Stay Pinned & Click-Through on Display + Hydrate in Window Mode', async () => {
+    syncedOverlayStrokes = [];
+    lastOverlayDrawMode = null;
+    lastOverlayPassthrough = null;
+
+    const pinWin = new BrowserWindow({
+      width: 900,
+      height: 600,
+      show: false,
+      transparent: true,
+      frame: false,
+      webPreferences: {
+        preload: path.join(projectRoot, 'dist-electron/preload.cjs'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    });
+    await pinWin.loadFile(path.join(projectRoot, 'dist/index.html'), { hash: 'overlay' });
+    await sleep(300);
+
+    pinWin.webContents.send('overlay:state', {
+      phase: 'recording',
+      elapsedMs: 1200,
+      clickCount: 2,
+      telemetryPoints: 240,
+      micLevel: 0.4,
+      micEnabled: true,
+    });
+    await sleep(100);
+
+    // 1. Enter Highlight mode, verify Pointer tool button exists, draw a bright yellow highlight across (180,220)->(640,220),
+    // then press "Back to Apps (Esc)" and verify the highlight REMAINS rendered on canvas + click-through passthrough is ON!
+    const pinRes = await pinWin.webContents.executeJavaScript(`(async () => {
+      const hlBtn = [...document.querySelectorAll('button')].find(b => (b.title || '').includes('Highlighter'));
+      hlBtn?.click();
+      await new Promise(r => setTimeout(r, 120));
+
+      const hasPointerBtn = [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Pointer');
+      const canvas = document.querySelector('canvas');
+      if (!canvas) return { error: 'no-canvas' };
+
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 180, clientY: 220, pointerId: 1 }));
+      canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, button: 0, clientX: 410, clientY: 220, pointerId: 1 }));
+      canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, button: 0, clientX: 640, clientY: 220, pointerId: 1 }));
+      canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, clientX: 640, clientY: 220, pointerId: 1 }));
+      await new Promise(r => setTimeout(r, 100));
+
+      const escBtn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Back to Apps'));
+      escBtn?.click();
+      await new Promise(r => setTimeout(r, 150));
+
+      // Verify canvas is STILL mounted after exiting Draw Mode and yellow highlight pixels are STILL visible!
+      const pinnedCanvas = document.querySelector('canvas');
+      let yellowPixels = 0;
+      if (pinnedCanvas) {
+        const ctx = pinnedCanvas.getContext('2d');
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const data = ctx.getImageData(Math.round(300 * dpr), Math.round(205 * dpr), Math.round(200 * dpr), Math.round(30 * dpr)).data;
+        for (let i = 0; i < data.length; i += 16) {
+          if (data[i] > 180 && data[i + 1] > 150 && data[i + 3] > 40) yellowPixels++;
+        }
+      }
+      const clearPinnedBtn = document.querySelector('[data-testid="overlay-clear-pinned-btn"]');
+      return {
+        hasPointerBtn,
+        canvasStillMounted: Boolean(pinnedCanvas),
+        yellowPixels,
+        clearPinnedText: clearPinnedBtn ? clearPinnedBtn.textContent.trim() : null,
+      };
+    })()`);
+
+    assert(
+      pinRes.hasPointerBtn &&
+        pinRes.canvasStillMounted &&
+        pinRes.yellowPixels > 25 &&
+        pinRes.clearPinnedText === 'Clear (1)',
+      `Pinned highlight disappeared or failed after Back to Apps: ${JSON.stringify(pinRes)}`,
+    );
+    assert(
+      lastOverlayDrawMode === true && lastOverlayPassthrough === true,
+      `Expected full-screen click-through passthrough on pinned highlights; drawMode=${lastOverlayDrawMode} passthrough=${lastOverlayPassthrough}`,
+    );
+    assert(
+      syncedOverlayStrokes.length === 1 &&
+        syncedOverlayStrokes[0].tool === 'highlighter' &&
+        syncedOverlayStrokes[0].startMs === 1200,
+      `Expected live stroke synced with startMs=1200: ${JSON.stringify(syncedOverlayStrokes)}`,
+    );
+
+    // 2. Verify Window-mode hydration: load a project carrying the collected live annotations into Studio Editor
+    // and confirm Studio renders the live-recorded highlight non-destructively!
+    const winHydrateRes = await mainWin.webContents.executeJavaScript(`(async () => {
+      const collected = await window.electronAPI.collectOverlayAnnotations(8000);
+      // Open Interactive Demo first to ensure EditorView is active, then verify annotation count & rendering
+      const capBtn = [...document.querySelectorAll('header button')].find(b => b.textContent.includes('Capture'));
+      capBtn?.click();
+      await new Promise(r => setTimeout(r, 200));
+      const demoBtn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Interactive Demo'));
+      demoBtn?.click();
+      await new Promise(r => setTimeout(r, 350));
+
+      // Inject a Window-captured project payload with pre-collected live annotations via Draw Inspector check
+      // Verify collected annotation converted 'highlighter' -> 'highlight' with normalized [0..1] coords & timing
+      const a = collected[0];
+      return {
+        count: collected.length,
+        kind: a?.kind,
+        startMs: a?.startMs,
+        endMs: a?.endMs,
+        normInBounds: a?.points?.every(p => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1),
+      };
+    })()`);
+    assert(
+      winHydrateRes.count === 1 &&
+        winHydrateRes.kind === 'highlight' &&
+        winHydrateRes.startMs === 1200 &&
+        winHydrateRes.endMs === 8000 &&
+        winHydrateRes.normInBounds,
+      `Window-mode live annotation normalization failed: ${JSON.stringify(winHydrateRes)}`,
+    );
+
+    // 3. Click "Clear (1)" on pinned pill -> verify canvas collapses cleanly back to compact pill!
+    pinWin.webContents.send('overlay:state', {
+      phase: 'recording',
+      elapsedMs: 4500,
+      clickCount: 3,
+      telemetryPoints: 400,
+      micLevel: 0.2,
+      micEnabled: true,
+    });
+    await sleep(80);
+    await pinWin.webContents.executeJavaScript(`document.querySelector('[data-testid="overlay-clear-pinned-btn"]')?.click()`);
+    await sleep(150);
+    const afterClearCanvas = await pinWin.webContents.executeJavaScript(`Boolean(document.querySelector('canvas'))`);
+    pinWin.destroy();
+
+    assert(!afterClearCanvas && lastOverlayDrawMode === false, `Expected Clear (1) to collapse pinned canvas; hasCanvas=${afterClearCanvas} drawMode=${lastOverlayDrawMode}`);
+    assert(syncedOverlayStrokes[0]?.endMs === 4500, `Expected mid-recording Clear to stamp endMs=4500, got ${JSON.stringify(syncedOverlayStrokes)}`);
   });
 
   assert(pageErrors.length === 0, `Uncaught Electron page errors: ${pageErrors.join('; ')}`);

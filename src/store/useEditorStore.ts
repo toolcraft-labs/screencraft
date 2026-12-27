@@ -191,7 +191,7 @@ export const useEditorStore = create<EditorState>()(
           draft.projectName = project.name;
           draft.clips = [primaryClip];
           draft.zoomBlocks = autoBlocks;
-          draft.annotations = [];
+          draft.annotations = project.annotations ? structuredClone(project.annotations) : [];
           draft.transcript = project.transcript ? structuredClone(project.transcript) : [];
           if (!project.isSyntheticDemo && draft.transcript.length > 0 && draft.style.captions) {
             draft.style.captions.enabled = true;

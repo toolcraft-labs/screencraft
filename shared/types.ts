@@ -290,6 +290,20 @@ export interface EditorAnnotation {
   blurRadius?: number;
 }
 
+export interface LiveOverlayStroke {
+  id: string;
+  tool: 'highlighter' | 'pen' | 'arrow' | 'box' | 'circle' | 'text';
+  color: string;
+  thickness: 'sm' | 'md' | 'lg';
+  /** Overlay-window local CSS pixel coordinates */
+  points: Array<{ x: number; y: number }>;
+  text?: string;
+  /** Recording elapsed timestamp (ms) when drawn */
+  startMs: number;
+  /** Recording elapsed timestamp (ms) when erased/cleared (undefined = visible until end) */
+  endMs?: number;
+}
+
 export interface StudioStyle {
   aspectRatio: AspectRatioId;
   backdropId: string;
@@ -378,6 +392,8 @@ export interface LoadedProject {
   screenVideoUrl: string;
   webcamVideoUrl?: string;
   telemetry: TelemetryData;
+  /** Optional live-recorded annotations (e.g. from single-Window capture where OS excludes overlay windows) */
+  annotations?: EditorAnnotation[];
   /** Optional pre-loaded word-level transcript (in primary source time) */
   transcript?: TranscriptWord[];
   /** Automatically run on-device Whisper transcription when Studio opens */
@@ -462,6 +478,9 @@ export interface ElectronAPI {
   }) => Promise<void>;
   hideOverlay: (options?: { restoreMainWindow?: boolean }) => Promise<void>;
   setOverlayDrawMode?: (enabled: boolean) => Promise<void>;
+  setOverlayPassthrough?: (passthrough: boolean) => Promise<void>;
+  syncOverlayStrokes?: (strokes: LiveOverlayStroke[]) => void;
+  collectOverlayAnnotations?: (durationMs: number) => Promise<EditorAnnotation[]>;
   updateOverlayState: (state: OverlayState) => void;
   sendOverlayCommand: (command: OverlayCommand) => void;
   onOverlayState: (cb: (state: OverlayState) => void) => () => void;
@@ -471,6 +490,7 @@ export interface ElectronAPI {
     screenBuffer: ArrayBuffer;
     webcamBuffer?: ArrayBuffer;
     telemetry: TelemetryData;
+    annotations?: EditorAnnotation[];
   }) => Promise<LoadedProject>;
   listProjects: () => Promise<ProjectSummary[]>;
   loadProject: (projectId: string) => Promise<LoadedProject>;

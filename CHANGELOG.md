@@ -3,6 +3,14 @@
 All notable changes to **ScreenCraft** are documented in this file.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.5.4] — 2026-12-27
+
+### Fixed
+- **Live Highlights Stay Pinned & Click-Through in `Display` / `Custom Area` Recordings (`OverlayHUD.tsx` & `electron/main.ts`):** Added a `Pointer (V)` tool to the Desktop Draw Palette and upgraded `Back to Apps (Esc)` so drawn highlights, pen strokes, arrows, boxes, circles, and text callouts remain pinned on screen and captured in the recorded video via click-through passthrough (`setIgnoreMouseEvents(true, { forward: true })`) while you keep interacting with underlying apps — with a 1-click `Clear (N)` pill button to wipe pinned drawings anytime.
+- **Live Highlights Automatically Captured in Single-`Window` Recordings (`electron/main.ts`, `RecorderView.tsx`, `projectStorage.ts`, `useEditorStore.ts`):** Because OS-level single-window capture excludes external overlay windows, ScreenCraft now records live Desktop overlay strokes with exact timestamps (`startMs..endMs`, including mid-recording `Clear` / `Eraser` cutoffs), normalizes coordinates to the recorded window's bounds, saves `annotations.json`, and hydrates them automatically into Studio's non-destructive `EditorAnnotation[]` track for preview and MP4/WebM/GIF export.
+
+---
+
 ## [0.5.3] — 2026-12-26
 
 ### Fixed

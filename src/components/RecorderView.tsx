@@ -26,6 +26,7 @@ import type {
   CaptureRegion,
   CaptureSource,
   CropRegion,
+  EditorAnnotation,
   LoadedProject,
   OverlayCommand,
   OverlayState,
@@ -879,7 +880,21 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
         telemetry.cropRegion = activeCrop;
       }
 
+      let capturedWindowAnnotations: EditorAnnotation[] | undefined;
       if (window.electronAPI) {
+        if (
+          captureMode === 'window' &&
+          typeof window.electronAPI.collectOverlayAnnotations === 'function'
+        ) {
+          try {
+            const collected = await window.electronAPI.collectOverlayAnnotations(elapsed);
+            if (collected.length > 0) {
+              capturedWindowAnnotations = collected;
+            }
+          } catch {
+            // Non-fatal fallback
+          }
+        }
         await window.electronAPI.hideOverlay({ restoreMainWindow: true });
       }
       cleanupStreams();
@@ -937,6 +952,7 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
           screenBuffer,
           webcamBuffer,
           telemetry,
+          annotations: capturedWindowAnnotations,
         });
         await refreshProjects();
         // Use the instant in-memory Blob URL for the active session while disk copy stays persisted
@@ -944,6 +960,7 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
           ...saved,
           screenVideoUrl: instantScreenBlobUrl,
           webcamVideoUrl: instantWebcamBlobUrl,
+          annotations: capturedWindowAnnotations ?? saved.annotations,
           transcript: capturedTranscript,
           autoTranscribe: liveScriptEnabled && (!capturedTranscript || capturedTranscript.length === 0),
         });

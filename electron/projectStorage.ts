@@ -2,7 +2,7 @@ import { app } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { LoadedProject, ProjectSummary, TelemetryData } from '../shared/types';
+import type { EditorAnnotation, LoadedProject, ProjectSummary, TelemetryData } from '../shared/types';
 
 export const MEDIA_PROTOCOL = 'screencraft-media';
 
@@ -47,6 +47,7 @@ export class ProjectStorage {
     screenBuffer: ArrayBuffer;
     webcamBuffer?: ArrayBuffer;
     telemetry: TelemetryData;
+    annotations?: EditorAnnotation[];
   }): LoadedProject {
     const id = `proj_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const dirPath = path.join(this.projectsRoot, id);
@@ -66,6 +67,14 @@ export class ProjectStorage {
       JSON.stringify(payload.telemetry, null, 2),
       'utf-8',
     );
+
+    if (payload.annotations && payload.annotations.length > 0) {
+      fs.writeFileSync(
+        path.join(dirPath, 'annotations.json'),
+        JSON.stringify(payload.annotations, null, 2),
+        'utf-8',
+      );
+    }
 
     const createdAt = new Date().toISOString();
     const meta: StoredProjectMeta = {
@@ -89,6 +98,7 @@ export class ProjectStorage {
       screenVideoUrl: this.mediaUrl(id, screenFile),
       webcamVideoUrl: webcamFile ? this.mediaUrl(id, webcamFile) : undefined,
       telemetry: payload.telemetry,
+      annotations: payload.annotations,
     };
   }
 
@@ -130,6 +140,18 @@ export class ProjectStorage {
 
     const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as StoredProjectMeta;
     const telemetry = JSON.parse(fs.readFileSync(telemetryPath, 'utf-8')) as TelemetryData;
+    const annotationsPath = path.join(dirPath, 'annotations.json');
+    let annotations: EditorAnnotation[] | undefined;
+    if (fs.existsSync(annotationsPath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(annotationsPath, 'utf-8'));
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          annotations = parsed as EditorAnnotation[];
+        }
+      } catch {
+        // Ignore malformed optional annotations file
+      }
+    }
 
     return {
       id: meta.id,
@@ -139,6 +161,7 @@ export class ProjectStorage {
       screenVideoUrl: this.mediaUrl(meta.id, meta.screenFile),
       webcamVideoUrl: meta.webcamFile ? this.mediaUrl(meta.id, meta.webcamFile) : undefined,
       telemetry,
+      annotations,
     };
   }
 

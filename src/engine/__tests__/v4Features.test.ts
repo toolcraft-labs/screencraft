@@ -292,4 +292,34 @@ describe('ScreenCraft v0.4.0 Studio & Automation Core', () => {
 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
+
+  it('hydrates live Window-mode annotations into useEditorStore without mutating projects without annotations', async () => {
+    const { useEditorStore } = await import('@/store/useEditorStore');
+    const demo = createSyntheticDemoProject();
+
+    useEditorStore.getState().loadProject({
+      ...demo,
+      annotations: [
+        {
+          id: 'live_hl_1',
+          kind: 'highlight',
+          startMs: 800,
+          endMs: 5400,
+          color: '#ffd60a',
+          thickness: 'md',
+          points: [
+            { x: 0.2, y: 0.35 },
+            { x: 0.65, y: 0.35 },
+          ],
+        },
+      ],
+    });
+    expect(useEditorStore.getState().annotations).toHaveLength(1);
+    expect(useEditorStore.getState().annotations[0].id).toBe('live_hl_1');
+    expect(useEditorStore.getState().annotations[0].kind).toBe('highlight');
+
+    // Loading a Display/Demo project without pre-collected annotations resets cleanly to []
+    useEditorStore.getState().loadProject(demo);
+    expect(useEditorStore.getState().annotations).toHaveLength(0);
+  });
 });

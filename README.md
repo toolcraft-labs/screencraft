@@ -14,6 +14,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/toolcraft-labs/screencraft?style=flat-square&color=fbbf24)](https://github.com/toolcraft-labs/screencraft/stargazers)
 [![MIT License](https://img.shields.io/badge/license-MIT-14f195?style=flat-square)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-macOS_%7C_Windows_%7C_Linux_%7C_Chrome_%7C_Edge_%7C_Web-1c1f29?style=flat-square)](#where-screencraft-runs)
+[![Support on Ko-fi](https://img.shields.io/badge/Support_on_Ko--fi-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/toolscraft)
 
 <br/>
 
@@ -150,7 +151,7 @@ npm run dev
 # Or run Web Studio alone in your browser
 npx vite
 
-# Run TypeScript check, 26 Vitest unit/MCP tests, and 12 Electron E2E tests
+# Run TypeScript check, 29 Vitest unit/MCP tests, and 16 Electron E2E tests
 npm run typecheck
 npm test
 npm run test:e2e
@@ -162,6 +163,14 @@ npm run build:extension
 
 ---
 
+## Support ScreenCraft
+
+ScreenCraft is open source, local-first, and built independently with no paywalls or watermarks. If it saves you time recording demos or tutorials, you can support ongoing development on Ko-fi:
+
+[![Support ScreenCraft on Ko-fi](https://img.shields.io/badge/Buy_Me_a_Coffee_on_Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/toolscraft)
+
+---
+
 ## License
 
-Released under the **[MIT License](./LICENSE)** by **Toolcraft Labs** — free for personal, open-source, and commercial projects.
+Released under the **[MIT License](./LICENSE)** by **Toolcraft Labs** — free for personal, open-source, and commercial projects. Redistributions must retain the copyright notice in [LICENSE](./LICENSE); the **ScreenCraft** name and logo remain the property of Toolcraft Labs.

@@ -21,6 +21,7 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  ZoomIn,
 } from 'lucide-react';
 import type {
   CaptureRegion,
@@ -79,6 +80,7 @@ function readRecorderPrefs(): {
   micEnabled: boolean;
   systemAudioEnabled: boolean;
   countdownEnabled: boolean;
+  autoZoomEnabled: boolean;
   micDeviceId: string;
   camDeviceId: string;
 } {
@@ -86,6 +88,7 @@ function readRecorderPrefs(): {
     micEnabled: true,
     systemAudioEnabled: false,
     countdownEnabled: true,
+    autoZoomEnabled: true,
     micDeviceId: '',
     camDeviceId: '',
   };
@@ -98,6 +101,7 @@ function readRecorderPrefs(): {
       micEnabled: parsed.micEnabled ?? defaults.micEnabled,
       systemAudioEnabled: parsed.systemAudioEnabled ?? defaults.systemAudioEnabled,
       countdownEnabled: parsed.countdownEnabled ?? defaults.countdownEnabled,
+      autoZoomEnabled: parsed.autoZoomEnabled ?? defaults.autoZoomEnabled,
       micDeviceId: typeof parsed.micDeviceId === 'string' ? parsed.micDeviceId : '',
       camDeviceId: typeof parsed.camDeviceId === 'string' ? parsed.camDeviceId : '',
     };
@@ -182,6 +186,9 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
   const [webcamEnabled, setWebcamEnabled] = useState(false);
   const [countdownEnabled, setCountdownEnabled] = useState(
     extCtx.countdown ?? initialPrefs.countdownEnabled,
+  );
+  const [autoZoomEnabled, setAutoZoomEnabled] = useState(
+    extCtx.autoZoom ?? initialPrefs.autoZoomEnabled,
   );
   const [micDevices, setMicDevices] = useState<MediaDeviceInfo[]>([]);
   const [camDevices, setCamDevices] = useState<MediaDeviceInfo[]>([]);
@@ -343,6 +350,7 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
           micEnabled,
           systemAudioEnabled,
           countdownEnabled,
+          autoZoomEnabled,
           micDeviceId: selectedMicId,
           camDeviceId: selectedCamId,
         }),
@@ -350,7 +358,7 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
     } catch {
       // Ignore storage failures
     }
-  }, [micEnabled, systemAudioEnabled, countdownEnabled, selectedMicId, selectedCamId]);
+  }, [micEnabled, systemAudioEnabled, countdownEnabled, autoZoomEnabled, selectedMicId, selectedCamId]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -953,6 +961,7 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
           webcamBuffer,
           telemetry,
           annotations: capturedWindowAnnotations,
+          autoZoomEnabled,
         });
         await refreshProjects();
         // Use the instant in-memory Blob URL for the active session while disk copy stays persisted
@@ -961,6 +970,7 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
           screenVideoUrl: instantScreenBlobUrl,
           webcamVideoUrl: instantWebcamBlobUrl,
           annotations: capturedWindowAnnotations ?? saved.annotations,
+          initialAutoZoomEnabled: autoZoomEnabled,
           transcript: capturedTranscript,
           autoTranscribe: liveScriptEnabled && (!capturedTranscript || capturedTranscript.length === 0),
         });
@@ -973,6 +983,7 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
           screenVideoUrl: instantScreenBlobUrl,
           webcamVideoUrl: instantWebcamBlobUrl,
           telemetry,
+          initialAutoZoomEnabled: autoZoomEnabled,
           transcript: capturedTranscript,
           autoTranscribe: liveScriptEnabled && (!capturedTranscript || capturedTranscript.length === 0),
         });
@@ -986,7 +997,7 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
     } finally {
       setSaving(false);
     }
-  }, [appIsPackaged, captureMode, cleanupStreams, customRegion, onOpenProject, refreshProjects]);
+  }, [appIsPackaged, autoZoomEnabled, captureMode, cleanupStreams, customRegion, liveScriptEnabled, onOpenProject, refreshProjects]);
 
   const startCapturePipeline = useCallback(async () => {
     setError(null);
@@ -2374,6 +2385,37 @@ export const RecorderView: React.FC<RecorderViewProps> = ({ onOpenProject }) => 
                     </select>
                   )}
                 </div>
+
+                {/* Auto-Zoom / Normal 1x Capture pill */}
+                <button
+                  type="button"
+                  data-testid="recorder-autozoom-toggle"
+                  aria-pressed={autoZoomEnabled}
+                  onClick={() => {
+                    setAutoZoomEnabled((v) => {
+                      const next = !v;
+                      showToast(
+                        next
+                          ? 'Auto-Zoom On — clicks generate smooth 2.0× glides'
+                          : 'Normal 1× Recording — Auto-Zoom disabled (can still enable later in Studio)',
+                      );
+                      return next;
+                    });
+                  }}
+                  title={
+                    autoZoomEnabled
+                      ? 'Automatic click & dwell zoom enabled — click to record a normal flat 1× video'
+                      : 'Normal flat 1× recording (Auto-Zoom off — you can still toggle zoom back on in Studio)'
+                  }
+                  className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-medium leading-none transition active:scale-95 ${
+                    autoZoomEnabled
+                      ? 'border-[#ff7b54]/45 bg-[#ff5e3a]/12 text-white'
+                      : 'border-white/8 bg-black/40 text-zinc-400 hover:border-white/15 hover:text-zinc-200'
+                  }`}
+                >
+                  <ZoomIn className={`h-3.5 w-3.5 ${autoZoomEnabled ? 'text-[#ff7b54]' : ''}`} />
+                  <span>{autoZoomEnabled ? 'Auto-Zoom' : 'Normal 1×'}</span>
+                </button>
 
                 {/* Countdown pill */}
                 <button

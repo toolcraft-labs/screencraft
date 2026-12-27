@@ -21,6 +21,7 @@ interface ActiveSession {
   camDeviceId?: string;
   systemAudioEnabled: boolean;
   countdownEnabled: boolean;
+  autoZoomEnabled: boolean;
   pushToTalk: boolean;
   webcamEnabled: boolean;
 }
@@ -35,6 +36,7 @@ const session: ActiveSession = {
   micEnabled: true,
   systemAudioEnabled: false,
   countdownEnabled: true,
+  autoZoomEnabled: true,
   pushToTalk: false,
   webcamEnabled: false,
 };
@@ -72,6 +74,7 @@ async function persistSession(): Promise<void> {
           pausedAccumMs: session.pausedAccumMs,
           pauseStartWallMs: session.pauseStartWallMs,
           micEnabled: session.micEnabled,
+          autoZoomEnabled: session.autoZoomEnabled,
           pushToTalk: session.pushToTalk,
           webcamEnabled: session.webcamEnabled,
           camDeviceId: session.camDeviceId,
@@ -368,6 +371,7 @@ async function beginOffscreenMediaCapture(): Promise<void> {
         micEnabled: session.micEnabled,
         micDeviceId: session.micDeviceId,
         systemAudioEnabled: session.systemAudioEnabled,
+        autoZoomEnabled: session.autoZoomEnabled,
         pushToTalk: session.pushToTalk,
       },
       (response: any) => resolve(response || { ok: false, error: 'Offscreen recorder did not respond' }),
@@ -488,6 +492,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, sendResponse: (res?
         session.camDeviceId = msg.camDeviceId || undefined;
         session.systemAudioEnabled = Boolean(msg.systemAudioEnabled);
         session.countdownEnabled = Boolean(msg.countdownEnabled);
+        session.autoZoomEnabled = msg.autoZoomEnabled !== false;
         session.pushToTalk = Boolean(msg.pushToTalk);
         session.webcamEnabled = Boolean(msg.webcamEnabled);
         session.countdownEndWallMs = session.countdownEnabled ? Date.now() + 3 * 850 : undefined;
@@ -688,6 +693,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, sendResponse: (res?
     params.set('mic', msg.micEnabled ? '1' : '0');
     params.set('sysAudio', msg.systemAudioEnabled ? '1' : '0');
     params.set('countdown', msg.countdownEnabled ? '1' : '0');
+    params.set('autoZoom', msg.autoZoomEnabled === false ? '0' : '1');
 
     const studioUrl = `${chrome.runtime.getURL('index.html')}?${params.toString()}`;
     chrome.tabs.create({ url: studioUrl }, (createdTab: any) => {

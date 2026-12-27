@@ -15,6 +15,7 @@ interface StoredProjectMeta {
   telemetryEventCount: number;
   screenFile: string;
   webcamFile?: string;
+  autoZoomEnabled?: boolean;
 }
 
 export class ProjectStorage {
@@ -48,6 +49,7 @@ export class ProjectStorage {
     webcamBuffer?: ArrayBuffer;
     telemetry: TelemetryData;
     annotations?: EditorAnnotation[];
+    autoZoomEnabled?: boolean;
   }): LoadedProject {
     const id = `proj_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const dirPath = path.join(this.projectsRoot, id);
@@ -86,6 +88,7 @@ export class ProjectStorage {
       telemetryEventCount: payload.telemetry.events.length,
       screenFile,
       webcamFile,
+      autoZoomEnabled: payload.autoZoomEnabled ?? true,
     };
 
     fs.writeFileSync(path.join(dirPath, 'project.json'), JSON.stringify(meta, null, 2), 'utf-8');
@@ -99,6 +102,7 @@ export class ProjectStorage {
       webcamVideoUrl: webcamFile ? this.mediaUrl(id, webcamFile) : undefined,
       telemetry: payload.telemetry,
       annotations: payload.annotations,
+      initialAutoZoomEnabled: meta.autoZoomEnabled,
     };
   }
 
@@ -162,6 +166,7 @@ export class ProjectStorage {
       webcamVideoUrl: meta.webcamFile ? this.mediaUrl(meta.id, meta.webcamFile) : undefined,
       telemetry,
       annotations,
+      initialAutoZoomEnabled: meta.autoZoomEnabled ?? true,
     };
   }
 

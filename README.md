@@ -19,7 +19,7 @@
 
 [![ScreenCraft Auto-Zoom, Script Cut Editor, Focus Lens & VoiceFlow Studio](./docs/demo.gif)](https://toolcraft-labs.github.io/screencraft/)
 
-**[Install on Chrome Web Store](https://chromewebstore.google.com/detail/screencraft-%E2%80%94-auto-zoom-s/oaiailmbikpgncjjciikhebnmobbogbc)** · **[Install on Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/screencraft-%E2%80%94-free-autoz/ciincajpoacbahhonjgmejdjdodalkmb)** · **[Launch Browser Studio](https://toolcraft-labs.github.io/screencraft/)** · **[Desktop Releases (macOS · Windows · Linux)](https://github.com/toolcraft-labs/screencraft/releases/latest)** · **[1080p60 Demo MP4](https://github.com/toolcraft-labs/screencraft/releases/download/v0.5.4/ScreenCraft-Launch-Demo-1080p60.mp4)** · **[Changelog](./CHANGELOG.md)**
+**[Install on Chrome Web Store](https://chromewebstore.google.com/detail/screencraft-%E2%80%94-auto-zoom-s/oaiailmbikpgncjjciikhebnmobbogbc)** · **[Install on Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/screencraft-%E2%80%94-free-autoz/ciincajpoacbahhonjgmejdjdodalkmb)** · **[Launch Browser Studio](https://toolcraft-labs.github.io/screencraft/)** · **[Desktop Releases (macOS · Windows · Linux)](https://github.com/toolcraft-labs/screencraft/releases/latest)** · **[1080p60 Demo MP4](https://github.com/toolcraft-labs/screencraft/releases/download/v0.5.5/ScreenCraft-Launch-Demo-1080p60.mp4)** · **[Changelog](./CHANGELOG.md)**
 
 </div>
 
@@ -45,7 +45,7 @@ Unlike OS-locked tools that restrict you to one machine, the exact same ScreenCr
 
 ---
 
-## Studio Capabilities (`v0.5.4`)
+## Studio Capabilities (`v0.5.5`)
 
 ### 1. VoiceFlow Dictation, Custom Vocabulary Glossary & Live Narration Captions
 - **Speak prompts, scripts & notes anywhere (`⌘⇧D` Desktop / 1-click Extension pill):** Open VoiceFlow to dictate long AI prompts, PR descriptions, emails, or speaker notes using a reactive 9-bar audio pill with multi-language support — text is cleaned and copied/inserted right into your active input field (ChatGPT, Claude, GitHub, Gmail, Slack, VS Code) while keeping the mic closed whenever idle.
@@ -60,7 +60,7 @@ Unlike OS-locked tools that restrict you to one machine, the exact same ScreenCr
 - **Animated burn-in typography:** Choose **Word Highlight** or **Line Fade** captions across `Pill`, `Bold`, and `Minimal` styles with customizable accent colors and placement.
 
 ### 3. Motion Choreography: 60 Hz Auto-Zoom, Focus Lens & Keycaps
-- **Click & dwell camera glides:** Records pointer coordinates at 60 Hz (`uiohook-napi` on desktop, DOM telemetry in Chrome/Edge) and automatically builds smooth cubic-eased zoom sequences with edge clamping so black borders never appear.
+- **Click & dwell camera glides (or 1-click `Normal 1×` flat capture):** Records pointer coordinates at 60 Hz (`uiohook-napi` on desktop, DOM telemetry in Chrome/Edge) and automatically builds smooth cubic-eased zoom sequences with edge clamping — or toggle **`Normal 1×`** before recording (or non-destructively in Studio with `1× Off` / `1.5×` / `2.0×` / `2.5×` presets, per-block `Fast` / `Smooth` / `Cinema` glide speed, and `Clear Zooms`) whenever you want a clean unzoomed recording.
 - **Optical Focus Lens:** Switch between full-canvas **Camera Zoom**, a floating circular **Focus Lens** magnifier (keeps the full layout calm while enlarging dense UI text), or **Hybrid** mode.
 - **On-screen shortcut keycaps:** Renders crisp floating key badges (`⌘K`, `⌘↵`, `Ctrl+C`) captured from live shortcuts while automatically ignoring password and auth fields.
 - **Tactile cursor polish:** Spring-smoothed pointer motion, **Click Liquid Swell**, **Radial Click Ripples**, **Cursor Highlight Halo**, **Focus Spotlight**, **Motion Blur**, and optional synthesized mechanical **Click Sound FX**.

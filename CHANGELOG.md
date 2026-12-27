@@ -3,6 +3,18 @@
 All notable changes to **ScreenCraft** are documented in this file.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.5.5] — 2026-12-27
+
+### Added
+- **Pre-Recording `Auto-Zoom` ↔ `Normal 1×` Toggle (Desktop, Browser Studio & Chrome/Edge Extension):**
+  - Added a sticky **`Auto-Zoom` / `Normal 1×`** switch directly in the Capture Control Dock (`RecorderView.tsx`) and at the top of the Chrome/Edge Extension Popup (`#sw-autozoom`, persisted across sessions).
+  - Defaults to **Auto-Zoom On** out of the box, while recording in **`Normal 1×`** mode still quietly preserves click telemetry so you get a clean unzoomed recording immediately — and can still flip **Zoom On** later in Studio without re-recording.
+- **Full Non-Destructive Auto-Zoom Director & 1-Click `Normal 1×` Bypass in Studio (`EditorView.tsx`, `InspectorPanel.tsx`, `Timeline.tsx`, `ExportModal.tsx`):**
+  - Toggle **`Zoom On` ↔ `Normal 1× (Zoom Off)`** non-destructively (with full `⌘Z` Undo/Redo) from the Canvas top micro-bar, Timeline toolbar, Inspector **Auto-Zoom Director** card, or `⌘K` Command Palette — bypassing both Camera Zoom and Focus Lens in live preview and MP4/WebM/GIF export without deleting your zoom blocks.
+  - Added 1-click **Global Intensity Presets** (`1× Off` | `1.5×` | `2.0×` | `2.5×`), **`Reset Auto`**, **`Clear Zooms` / `Clear All`** (`⌘Z` undoable), and per-block **`Glide Speed`** (`Fast` / `Smooth` / `Cinema`).
+
+---
+
 ## [0.5.4] — 2026-12-27
 
 ### Fixed

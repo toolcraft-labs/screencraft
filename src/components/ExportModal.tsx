@@ -24,6 +24,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ onClose }) => {
   const projectName = useEditorStore((s) => s.projectName);
   const clips = useEditorStore((s) => s.clips);
   const style = useEditorStore((s) => s.style);
+  const zoomEnabled = useEditorStore((s) => s.zoomEnabled);
   const zoomBlocks = useEditorStore((s) => s.zoomBlocks);
   const annotations = useEditorStore((s) => s.annotations);
   const transcript = useEditorStore((s) => s.transcript);
@@ -90,7 +91,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ onClose }) => {
         project: { ...project, name: projectName },
         clips,
         style,
-        zoomBlocks,
+        zoomBlocks: zoomEnabled ? zoomBlocks : [],
         annotations,
         transcriptWords: transcript,
         voiceovers,

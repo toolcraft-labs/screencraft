@@ -36,6 +36,7 @@ export interface EditorState {
   project: LoadedProject | null;
   projectName: string;
   clips: TimelineClip[];
+  zoomEnabled: boolean;
   zoomBlocks: ZoomBlock[];
   annotations: EditorAnnotation[];
   transcript: TranscriptWord[];
@@ -59,6 +60,9 @@ export interface EditorState {
   loadProject: (project: LoadedProject) => void;
   closeProject: () => void;
   setProjectName: (name: string) => void;
+  setZoomEnabled: (enabled: boolean) => void;
+  clearAllZoomBlocks: () => void;
+  scaleAllZoomBlocks: (targetScale: number) => void;
   rerunAutoZoom: (options?: AutoZoomOptions) => void;
   addZoomBlockAt: (sourceTimeMs: number, x?: number, y?: number) => void;
   updateZoomBlock: (id: string, patch: Partial<ZoomBlock>) => void;
@@ -151,6 +155,7 @@ export const useEditorStore = create<EditorState>()(
       project: null,
       projectName: 'Untitled Recording',
       clips: [],
+      zoomEnabled: true,
       zoomBlocks: [],
       annotations: [],
       transcript: [],
@@ -186,10 +191,12 @@ export const useEditorStore = create<EditorState>()(
           isSyntheticDemo: project.isSyntheticDemo,
         };
 
+        const initialZoomEnabled = project.initialAutoZoomEnabled !== false;
         set((draft) => {
           draft.project = project;
           draft.projectName = project.name;
           draft.clips = [primaryClip];
+          draft.zoomEnabled = initialZoomEnabled;
           draft.zoomBlocks = autoBlocks;
           draft.annotations = project.annotations ? structuredClone(project.annotations) : [];
           draft.transcript = project.transcript ? structuredClone(project.transcript) : [];
@@ -202,7 +209,7 @@ export const useEditorStore = create<EditorState>()(
           draft.isPlaying = false;
           draft.playbackRate = 1;
           draft.previewMuted = false;
-          draft.selectedBlockId = autoBlocks[0]?.id ?? null;
+          draft.selectedBlockId = initialZoomEnabled ? (autoBlocks[0]?.id ?? null) : null;
           draft.selectedClipId = null;
           draft.selectedAnnotationId = null;
           draft.activeDrawTool = 'select';
@@ -219,6 +226,7 @@ export const useEditorStore = create<EditorState>()(
         set((draft) => {
           draft.project = null;
           draft.clips = [];
+          draft.zoomEnabled = true;
           draft.zoomBlocks = [];
           draft.annotations = [];
           draft.transcript = [];
@@ -522,11 +530,58 @@ export const useEditorStore = create<EditorState>()(
         });
       },
 
+      setZoomEnabled: (enabled) => {
+        const state = get();
+        let regenerated: ZoomBlock[] | null = null;
+        if (enabled && state.zoomBlocks.length === 0 && state.project) {
+          regenerated = generateAutoZoomBlocks(state.project.telemetry);
+        }
+        set((draft) => {
+          draft.zoomEnabled = enabled;
+          if (regenerated && regenerated.length > 0) {
+            draft.zoomBlocks = regenerated;
+          }
+          if (!enabled) {
+            draft.selectedBlockId = null;
+          } else if (!draft.selectedBlockId && draft.zoomBlocks.length > 0) {
+            draft.selectedBlockId = draft.zoomBlocks[0].id;
+          }
+        });
+      },
+
+      clearAllZoomBlocks: () => {
+        set((draft) => {
+          draft.zoomBlocks = [];
+          draft.selectedBlockId = null;
+        });
+      },
+
+      scaleAllZoomBlocks: (targetScale) => {
+        const clamped = Math.max(1.2, Math.min(3.5, Number(targetScale.toFixed(2))));
+        const state = get();
+        let regenerated: ZoomBlock[] | null = null;
+        if (state.zoomBlocks.length === 0 && state.project) {
+          regenerated = generateAutoZoomBlocks(state.project.telemetry, { defaultScale: clamped });
+        }
+        set((draft) => {
+          draft.zoomEnabled = true;
+          if (regenerated && regenerated.length > 0) {
+            draft.zoomBlocks = regenerated;
+            draft.selectedBlockId = regenerated[0].id;
+            return;
+          }
+          for (const blk of draft.zoomBlocks) {
+            blk.scale = clamped;
+          }
+        });
+      },
+
       rerunAutoZoom: (options) => {
         const project = get().project;
         if (!project) return;
         const blocks = generateAutoZoomBlocks(project.telemetry, options);
         set((draft) => {
+          draft.zoomEnabled = true;
           draft.zoomBlocks = blocks;
           draft.selectedBlockId = blocks[0]?.id ?? null;
           draft.selectedClipId = null;
@@ -558,6 +613,7 @@ export const useEditorStore = create<EditorState>()(
         );
 
         set((draft) => {
+          draft.zoomEnabled = true;
           draft.zoomBlocks.push(newBlock);
           draft.zoomBlocks.sort((a, b) => a.startMs - b.startMs);
           draft.selectedBlockId = id;
@@ -895,6 +951,7 @@ export const useEditorStore = create<EditorState>()(
       limit: 80,
       partialize: (state) => ({
         clips: state.clips,
+        zoomEnabled: state.zoomEnabled,
         zoomBlocks: state.zoomBlocks,
         annotations: state.annotations,
         transcript: state.transcript,

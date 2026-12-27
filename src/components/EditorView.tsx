@@ -63,6 +63,7 @@ export const EditorView: React.FC = () => {
   const clips = useEditorStore((s) => s.clips);
   const style = useEditorStore((s) => s.style);
   const zoomBlocks = useEditorStore((s) => s.zoomBlocks);
+  const zoomEnabled = useEditorStore((s) => s.zoomEnabled);
   const annotations = useEditorStore((s) => s.annotations);
   const currentTimeMs = useEditorStore((s) => s.currentTimeMs);
   const isPlaying = useEditorStore((s) => s.isPlaying);
@@ -99,6 +100,8 @@ export const EditorView: React.FC = () => {
   const insertSlideAtPlayhead = useEditorStore((s) => s.insertSlideAtPlayhead);
   const deleteClip = useEditorStore((s) => s.deleteClip);
   const deleteZoomBlock = useEditorStore((s) => s.deleteZoomBlock);
+  const setZoomEnabled = useEditorStore((s) => s.setZoomEnabled);
+  const clearAllZoomBlocks = useEditorStore((s) => s.clearAllZoomBlocks);
   const setTranscript = useEditorStore((s) => s.setTranscript);
   const transcript = useEditorStore((s) => s.transcript);
 
@@ -707,7 +710,7 @@ export const EditorView: React.FC = () => {
             height: canvasRef.current.height,
             timeMs: frame.sourceTimeMs,
             style: state.style,
-            zoomBlocks: isPrimary ? state.zoomBlocks : [],
+            zoomBlocks: isPrimary && state.zoomEnabled ? state.zoomBlocks : [],
             cursorTrack,
             source: sv && sv.readyState >= 2 ? sv : null,
             sourceWidth: sv?.videoWidth ?? 0,
@@ -741,9 +744,10 @@ export const EditorView: React.FC = () => {
   if (!project) return null;
 
   const resolvedNow = resolveTimelineAt(currentTimeMs, clips);
+  const effectiveZoomBlocks = zoomEnabled ? zoomBlocks : [];
   const rawCamera =
     resolvedNow?.kind === 'video' && resolvedNow.clip.isPrimaryRecording
-      ? evaluateCameraAtTime(resolvedNow.sourceTimeMs, zoomBlocks)
+      ? evaluateCameraAtTime(resolvedNow.sourceTimeMs, effectiveZoomBlocks)
       : { scale: 1, cx: 0.5, cy: 0.5, activeBlockId: null };
   const activeZoomMode = style.zoomMode ?? 'camera';
   const activeCamera =
@@ -1211,6 +1215,33 @@ export const EditorView: React.FC = () => {
       },
     },
     {
+      id: 'toggle-auto-zoom',
+      category: 'Zoom',
+      label: zoomEnabled
+        ? 'Disable Auto-Zoom (Switch to Normal 1× Video)'
+        : 'Enable Auto-Zoom',
+      keywords: 'normal flat 1x disable off zoom bypass',
+      run: () => {
+        const next = !zoomEnabled;
+        setZoomEnabled(next);
+        showToast(
+          next
+            ? 'Auto-Zoom enabled'
+            : 'Normal 1× video — Auto-Zoom bypassed (zoom blocks preserved)',
+        );
+      },
+    },
+    {
+      id: 'clear-all-zooms',
+      category: 'Zoom',
+      label: 'Remove All Zoom Blocks (Normal 1× Video)',
+      keywords: 'clear delete reset normal flat 1x',
+      run: () => {
+        clearAllZoomBlocks();
+        showToast('Cleared all zoom blocks — press ⌘Z anytime to restore');
+      },
+    },
+    {
       id: 'toggle-loupe',
       category: 'Zoom',
       label: 'Toggle Optical Focus Lens',
@@ -1557,19 +1588,38 @@ export const EditorView: React.FC = () => {
                   {resolvedNow.clip.label}
                 </span>
               ) : (
-                <span
-                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition ${
-                    activeCamera.scale > 1.02
-                      ? 'bg-[#ff5e3a]/20 text-[#ff9966] ring-1 ring-[#ff5e3a]/50'
-                      : 'bg-white/6 text-zinc-400'
+                <button
+                  type="button"
+                  data-testid="canvas-zoom-toggle"
+                  onClick={() => {
+                    const next = !zoomEnabled;
+                    setZoomEnabled(next);
+                    if (!next) setAimMode(false);
+                    showToast(
+                      next
+                        ? 'Auto-Zoom enabled'
+                        : 'Normal 1× video — Auto-Zoom bypassed (click again to restore)',
+                    );
+                  }}
+                  title={
+                    zoomEnabled
+                      ? 'Click to switch to Normal 1× flat video (preserves zoom blocks)'
+                      : 'Auto-Zoom is off (Normal 1× video) — click to re-enable Auto-Zoom'
+                  }
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition active:scale-95 ${
+                    !zoomEnabled
+                      ? 'bg-white/8 text-zinc-300 ring-1 ring-white/15 hover:bg-white/14 hover:text-white'
+                      : activeCamera.scale > 1.02
+                        ? 'bg-[#ff5e3a]/20 text-[#ff9966] ring-1 ring-[#ff5e3a]/50 hover:bg-[#ff5e3a]/30'
+                        : 'bg-white/6 text-zinc-400 hover:bg-white/12 hover:text-white'
                   }`}
                 >
                   <ZoomIn className="h-3 w-3" />
-                  {activeCamera.scale.toFixed(2)}×
-                </span>
+                  {zoomEnabled ? `${activeCamera.scale.toFixed(2)}×` : 'Normal 1× (Zoom Off)'}
+                </button>
               )}
 
-              {selectedBlock && (
+              {zoomEnabled && selectedBlock && (
                 <button
                   onClick={() => {
                     const next = !aimMode;

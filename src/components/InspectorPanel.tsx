@@ -78,6 +78,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ onNotify }) => {
   const style = useEditorStore((s) => s.style);
   const projectName = useEditorStore((s) => s.projectName);
   const clips = useEditorStore((s) => s.clips);
+  const zoomEnabled = useEditorStore((s) => s.zoomEnabled);
   const zoomBlocks = useEditorStore((s) => s.zoomBlocks);
   const annotations = useEditorStore((s) => s.annotations);
   const voiceovers = useEditorStore((s) => s.voiceovers);
@@ -92,6 +93,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ onNotify }) => {
 
   const updateStyle = useEditorStore((s) => s.updateStyle);
   const replaceStyle = useEditorStore((s) => s.replaceStyle);
+  const setZoomEnabled = useEditorStore((s) => s.setZoomEnabled);
+  const clearAllZoomBlocks = useEditorStore((s) => s.clearAllZoomBlocks);
+  const scaleAllZoomBlocks = useEditorStore((s) => s.scaleAllZoomBlocks);
   const updateZoomBlock = useEditorStore((s) => s.updateZoomBlock);
   const deleteZoomBlock = useEditorStore((s) => s.deleteZoomBlock);
   const updateClip = useEditorStore((s) => s.updateClip);
@@ -600,8 +604,120 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ onNotify }) => {
           </div>
         )}
 
+        {/* Master Auto-Zoom Director Card + Selected Zoom Block Inspector */}
+        {(tab === 'frame' || tab === 'cursor') && (
+          <div className="min-w-0 space-y-2.5 rounded-2xl border border-white/10 bg-black/35 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-bold text-zinc-100">
+                <ZoomIn className="h-3.5 w-3.5 shrink-0 text-[#ff7b54]" />
+                <span className="truncate">
+                  {zoomEnabled ? `Auto-Zoom (${zoomBlocks.length})` : 'Normal 1× (Zoom Off)'}
+                </span>
+              </span>
+              <button
+                type="button"
+                data-testid="inspector-zoom-switch"
+                role="switch"
+                aria-checked={zoomEnabled}
+                onClick={() => {
+                  const next = !zoomEnabled;
+                  setZoomEnabled(next);
+                  onNotify?.(
+                    next
+                      ? 'Auto-Zoom enabled'
+                      : 'Normal 1× video — Auto-Zoom bypassed (zoom blocks preserved)',
+                  );
+                }}
+                className={`relative h-5 w-9 shrink-0 rounded-full transition ${
+                  zoomEnabled
+                    ? 'bg-gradient-to-r from-[#ff5e3a] to-[#ff8c1a]'
+                    : 'bg-white/15'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition ${
+                    zoomEnabled ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* 1-Click Global Intensity Presets (Normal 1x | Subtle 1.5x | Standard 2.0x | Close 2.5x) */}
+            <div className="grid grid-cols-4 gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setZoomEnabled(false);
+                  onNotify?.('Switched to Normal 1× flat video');
+                }}
+                className={`rounded-lg border py-1 font-mono text-[10px] font-semibold transition active:scale-95 ${
+                  !zoomEnabled
+                    ? 'border-white/35 bg-white/15 text-white'
+                    : 'border-white/10 bg-white/4 text-zinc-400 hover:text-white'
+                }`}
+              >
+                1× Off
+              </button>
+              {[
+                { scale: 1.5, label: '1.5×' },
+                { scale: 2.0, label: '2.0×' },
+                { scale: 2.5, label: '2.5×' },
+              ].map((p) => {
+                const active =
+                  zoomEnabled &&
+                  zoomBlocks.length > 0 &&
+                  zoomBlocks.every((b) => Math.abs(b.scale - p.scale) < 0.06);
+                return (
+                  <button
+                    key={p.label}
+                    type="button"
+                    data-zoom-preset={p.label}
+                    onClick={() => {
+                      setAutoZoomScale(p.scale);
+                      scaleAllZoomBlocks(p.scale);
+                      onNotify?.(`Set all zooms to ${p.label}`);
+                    }}
+                    className={`rounded-lg border py-1 font-mono text-[10px] font-semibold transition active:scale-95 ${
+                      active
+                        ? 'border-[#ff7b54] bg-[#ff5e3a]/25 text-white'
+                        : 'border-white/10 bg-white/4 text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-[10.5px]">
+              <button
+                type="button"
+                onClick={() => {
+                  rerunAutoZoom({ defaultScale: autoZoomScale });
+                  onNotify?.('Re-computed auto-zooms from clicks');
+                }}
+                className="flex items-center gap-1 font-semibold text-[#ffb396] hover:text-white"
+              >
+                <Sparkles className="h-3 w-3" />
+                Reset Auto
+              </button>
+              <button
+                type="button"
+                disabled={zoomBlocks.length === 0}
+                onClick={() => {
+                  clearAllZoomBlocks();
+                  onNotify?.('Cleared all zoom blocks (⌘Z to undo)');
+                }}
+                className="font-medium text-zinc-400 hover:text-red-300 disabled:opacity-35"
+              >
+                Clear All
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Selected Zoom Block Inspector (shown on Backdrop & Cursor tabs so Doc/Draw/Media stay spacious) */}
-        {selectedBlock && (tab === 'frame' || tab === 'cursor') && (
+        {zoomEnabled && selectedBlock && (tab === 'frame' || tab === 'cursor') && (
           <div className="min-w-0 rounded-2xl border border-[#ff7b54]/35 bg-[#ff5e3a]/10 p-3">
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-[#ffb396]">
@@ -654,6 +770,29 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ onNotify }) => {
                 raw={selectedBlock.y}
                 onChange={(v) => updateZoomBlock(selectedBlock.id, { y: v })}
               />
+            </div>
+            <div className="mt-2.5">
+              <span className="mb-1 block text-[11px] text-zinc-400">Glide Speed</span>
+              <div className="grid grid-cols-3 gap-1">
+                {[
+                  { ms: 260, label: 'Fast' },
+                  { ms: 450, label: 'Smooth' },
+                  { ms: 720, label: 'Cinema' },
+                ].map((sp) => (
+                  <button
+                    key={sp.label}
+                    type="button"
+                    onClick={() => updateZoomBlock(selectedBlock.id, { transitionMs: sp.ms })}
+                    className={`rounded-lg border py-1 text-[10px] font-semibold transition active:scale-95 ${
+                      Math.abs((selectedBlock.transitionMs || 450) - sp.ms) < 60
+                        ? 'border-[#ff7b54] bg-[#ff5e3a]/25 text-white'
+                        : 'border-white/10 bg-black/35 text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {sp.label}
+                  </button>
+                ))}
+              </div>
             </div>
             {isEdgeClamped && (
               <p className="mt-2 text-[10px] leading-snug text-zinc-400">

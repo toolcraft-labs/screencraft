@@ -2087,6 +2087,137 @@ async function runSuite() {
     assert(syncedOverlayStrokes[0]?.endMs === 4500, `Expected mid-recording Clear to stamp endMs=4500, got ${JSON.stringify(syncedOverlayStrokes)}`);
   });
 
+  // ---------------------------------------------------------------------------
+  // Test 16: Pre-Recording Normal 1× Toggle + Studio Non-Destructive Zoom Off, Presets & Clear/Undo
+  // ---------------------------------------------------------------------------
+  await testCase('16. Pre-Recording Normal 1× Toggle + Studio Non-Destructive Auto-Zoom Bypass, Presets & Undo', async () => {
+    // 1. Verify Chrome/Edge Extension build ships the pre-recording Auto-Zoom (#sw-autozoom) toggle
+    const extPopupHtmlPath = path.join(projectRoot, 'dist-extension/popup.html');
+    const extPopupJsPath = path.join(projectRoot, 'dist-extension/popup.js');
+    if (fs.existsSync(extPopupHtmlPath) && fs.existsSync(extPopupJsPath)) {
+      const popupHtml = fs.readFileSync(extPopupHtmlPath, 'utf8');
+      const popupJs = fs.readFileSync(extPopupJsPath, 'utf8');
+      assert(
+        popupHtml.includes('id="sw-autozoom"') && popupJs.includes('autoZoomEnabled'),
+        'Expected Chrome/Edge extension popup to ship #sw-autozoom pre-recording toggle',
+      );
+    }
+
+    // 2. Navigate to Capture view -> verify Recorder Dock Auto-Zoom ↔ Normal 1× toggle & sticky localStorage preference
+    const recToggleRes = await mainWin.webContents.executeJavaScript(`(async () => {
+      const capBtn = [...document.querySelectorAll('header button')].find(b => b.textContent.includes('Capture'));
+      capBtn?.click();
+      await new Promise(r => setTimeout(r, 220));
+
+      const btn = document.querySelector('[data-testid="recorder-autozoom-toggle"]');
+      if (!btn) return { error: 'missing-recorder-autozoom-toggle' };
+      const initialPressed = btn.getAttribute('aria-pressed');
+      const initialText = btn.textContent.trim();
+
+      // Toggle OFF -> Normal 1×
+      btn.click();
+      await new Promise(r => setTimeout(r, 100));
+      const offPressed = btn.getAttribute('aria-pressed');
+      const offText = btn.textContent.trim();
+      const savedOff = JSON.parse(localStorage.getItem('screencraft_recorder_prefs_v1') || '{}').autoZoomEnabled;
+
+      // Toggle back ON -> Auto-Zoom
+      btn.click();
+      await new Promise(r => setTimeout(r, 100));
+      const onPressed = btn.getAttribute('aria-pressed');
+      const onText = btn.textContent.trim();
+      const savedOn = JSON.parse(localStorage.getItem('screencraft_recorder_prefs_v1') || '{}').autoZoomEnabled;
+
+      return { initialPressed, initialText, offPressed, offText, savedOff, onPressed, onText, savedOn };
+    })()`);
+
+    assert(
+      recToggleRes.initialPressed === 'true' &&
+        recToggleRes.initialText === 'Auto-Zoom' &&
+        recToggleRes.offPressed === 'false' &&
+        recToggleRes.offText === 'Normal 1×' &&
+        recToggleRes.savedOff === false &&
+        recToggleRes.onPressed === 'true' &&
+        recToggleRes.onText === 'Auto-Zoom' &&
+        recToggleRes.savedOn === true,
+      `Recorder pre-recording Auto-Zoom toggle failed: ${JSON.stringify(recToggleRes)}`,
+    );
+
+    // 3. Open Interactive Demo in Studio Editor -> test non-destructive Zoom Off (1×), 1.5× preset, Clear Zooms & Undo!
+    const studioZoomRes = await mainWin.webContents.executeJavaScript(`(async () => {
+      const demoBtn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Interactive Demo'));
+      demoBtn?.click();
+      await new Promise(r => setTimeout(r, 400));
+
+      // Click first zoom block on Track 2 (pointerdown moves playhead directly inside the 2.0× zoom block!)
+      const firstZoomBlock = document.querySelector('[data-zoom-block]');
+      firstZoomBlock?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }));
+      firstZoomBlock?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1 }));
+      await new Promise(r => setTimeout(r, 180));
+
+      const canvasToggle = document.querySelector('[data-testid="canvas-zoom-toggle"]');
+      const timelineToggle = document.querySelector('[data-testid="timeline-zoom-toggle"]');
+      const inspectorSwitch = document.querySelector('[data-testid="inspector-zoom-switch"]');
+      const zoomedBadge = canvasToggle?.textContent.trim() || '';
+
+      // Toggle Auto-Zoom OFF via Inspector switch -> canvas badge switches to Normal 1× (Zoom Off) while keeping zoom blocks
+      inspectorSwitch?.click();
+      await new Promise(r => setTimeout(r, 160));
+      const offBadge = canvasToggle?.textContent.trim() || '';
+      const timelineOffLabel = timelineToggle?.textContent.trim() || '';
+      const zoomCountWhileOff = document.querySelectorAll('[data-zoom-block]').length;
+
+      // Re-enable Auto-Zoom via Canvas badge button
+      canvasToggle?.click();
+      await new Promise(r => setTimeout(r, 160));
+      const restoredBadge = canvasToggle?.textContent.trim() || '';
+
+      // Click global 1.5× preset -> confirm all zoom blocks scale to 1.50×
+      document.querySelector('[data-zoom-preset="1.5×"]')?.click();
+      await new Promise(r => setTimeout(r, 160));
+      const scaledBadge = canvasToggle?.textContent.trim() || '';
+
+      // Click Clear Zooms -> 0 zoom blocks, then Undo (⌘Z) -> restores all 3 zoom blocks!
+      document.querySelector('[data-testid="timeline-clear-zooms-btn"]')?.click();
+      await new Promise(r => setTimeout(r, 140));
+      const afterClearCount = document.querySelectorAll('[data-zoom-block]').length;
+
+      const undoBtn = document.querySelector('button[title="Undo (⌘Z)"]');
+      undoBtn?.click();
+      await new Promise(r => setTimeout(r, 140));
+      const afterUndoCount = document.querySelectorAll('[data-zoom-block]').length;
+
+      // Verify zero horizontal overflow in Inspector
+      const aside = document.querySelector('aside');
+      const asideOverflow = aside ? aside.scrollWidth - aside.clientWidth : 999;
+
+      return {
+        zoomedBadge,
+        offBadge,
+        timelineOffLabel,
+        zoomCountWhileOff,
+        restoredBadge,
+        scaledBadge,
+        afterClearCount,
+        afterUndoCount,
+        asideOverflow,
+      };
+    })()`);
+
+    assert(
+      parseFloat(studioZoomRes.zoomedBadge) > 1.3 &&
+        studioZoomRes.offBadge.includes('Normal 1×') &&
+        studioZoomRes.timelineOffLabel.includes('Zoom Off') &&
+        studioZoomRes.zoomCountWhileOff === 3 &&
+        parseFloat(studioZoomRes.restoredBadge) > 1.3 &&
+        studioZoomRes.scaledBadge.startsWith('1.5') &&
+        studioZoomRes.afterClearCount === 0 &&
+        studioZoomRes.afterUndoCount === 3 &&
+        studioZoomRes.asideOverflow <= 2,
+      `Studio Auto-Zoom bypass / preset / clear-undo failed: ${JSON.stringify(studioZoomRes)}`,
+    );
+  });
+
   assert(pageErrors.length === 0, `Uncaught Electron page errors: ${pageErrors.join('; ')}`);
 
   console.log('-------------------------------------');

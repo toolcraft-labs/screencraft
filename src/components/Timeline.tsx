@@ -124,6 +124,7 @@ interface TimelineProps {
 export const Timeline: React.FC<TimelineProps> = ({ onNotify }) => {
   const project = useEditorStore((s) => s.project);
   const clips = useEditorStore((s) => s.clips);
+  const zoomEnabled = useEditorStore((s) => s.zoomEnabled);
   const zoomBlocks = useEditorStore((s) => s.zoomBlocks);
   const currentTimeMs = useEditorStore((s) => s.currentTimeMs);
   const selectedBlockId = useEditorStore((s) => s.selectedBlockId);
@@ -131,6 +132,8 @@ export const Timeline: React.FC<TimelineProps> = ({ onNotify }) => {
 
   const setCurrentTimeMs = useEditorStore((s) => s.setCurrentTimeMs);
   const setIsPlaying = useEditorStore((s) => s.setIsPlaying);
+  const setZoomEnabled = useEditorStore((s) => s.setZoomEnabled);
+  const clearAllZoomBlocks = useEditorStore((s) => s.clearAllZoomBlocks);
   const setSelectedBlockId = useEditorStore((s) => s.setSelectedBlockId);
   const setSelectedClipId = useEditorStore((s) => s.setSelectedClipId);
   const addZoomBlockAt = useEditorStore((s) => s.addZoomBlockAt);
@@ -579,6 +582,32 @@ export const Timeline: React.FC<TimelineProps> = ({ onNotify }) => {
           </button>
 
           <button
+            data-testid="timeline-zoom-toggle"
+            onClick={() => {
+              const next = !zoomEnabled;
+              setZoomEnabled(next);
+              onNotify?.(
+                next
+                  ? 'Auto-Zoom enabled'
+                  : 'Normal 1× video — Auto-Zoom disabled (zoom blocks kept safe)',
+              );
+            }}
+            title={
+              zoomEnabled
+                ? 'Disable Auto-Zoom for a normal flat 1× video without losing your zoom blocks'
+                : 'Re-enable Auto-Zoom blocks'
+            }
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95 ${
+              zoomEnabled
+                ? 'border-[#ff7b54]/45 bg-[#ff5e3a]/14 text-[#ffb396] hover:bg-[#ff5e3a]/24 hover:text-white'
+                : 'border-white/10 bg-white/5 text-zinc-400 hover:bg-white/12 hover:text-white'
+            }`}
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+            {zoomEnabled ? 'Zoom On' : 'Zoom Off (1×)'}
+          </button>
+
+          <button
             onClick={() => {
               const srcMs = outToPrimarySourceMs(currentTimeMs);
               addZoomBlockAt(srcMs);
@@ -601,6 +630,20 @@ export const Timeline: React.FC<TimelineProps> = ({ onNotify }) => {
             <Sparkles className="h-3.5 w-3.5 text-[#ff8c1a]" />
             Auto-Zoom
           </button>
+
+          {zoomBlocks.length > 0 && (
+            <button
+              data-testid="timeline-clear-zooms-btn"
+              onClick={() => {
+                clearAllZoomBlocks();
+                onNotify?.('Cleared all zoom blocks — Normal 1× video (⌘Z to undo)');
+              }}
+              title="Remove all zoom blocks for a clean 1× video (⌘Z to undo)"
+              className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-zinc-400 transition active:scale-95 hover:bg-white/12 hover:text-white"
+            >
+              Clear Zooms
+            </button>
+          )}
 
           {(selectedBlockId || selectedClipId) && (
             <button
@@ -841,6 +884,28 @@ export const Timeline: React.FC<TimelineProps> = ({ onNotify }) => {
 
         {/* Track 2: Zoom Blocks Track (mapped across split/reordered primary recording clips) */}
         <div className="relative h-10 bg-black/25">
+          {!zoomEnabled && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setZoomEnabled(true);
+                  onNotify?.('Auto-Zoom re-enabled');
+                }}
+                className="pointer-events-auto rounded-full border border-white/15 bg-[#12151f]/92 px-3 py-1 text-[10.5px] font-semibold text-zinc-200 shadow-lg transition hover:border-[#ff7b54]/50 hover:text-white"
+              >
+                Normal 1.0× (Auto-Zoom Off) · Click to Enable Zoom
+              </button>
+            </div>
+          )}
+          {zoomEnabled && zoomBlocks.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[10.5px] font-medium text-zinc-500">
+              Normal 1.0× video · Double-click canvas or click + Add Zoom to zoom anywhere
+            </div>
+          )}
+          <div className={!zoomEnabled ? 'opacity-30' : ''}>
           {zoomBlocks.flatMap((block: ZoomBlock) => {
             const segments = mapPrimaryIntervalToOutputRanges(block.startMs, block.endMs, clips);
             return segments.map((seg, segIdx) => {
@@ -898,6 +963,7 @@ export const Timeline: React.FC<TimelineProps> = ({ onNotify }) => {
               );
             });
           })}
+          </div>
         </div>
 
         {/* Playhead needle */}

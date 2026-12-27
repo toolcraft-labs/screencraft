@@ -3,6 +3,7 @@ declare const chrome: any;
 
 interface PopupPrefs {
   mode: 'tab' | 'screen' | 'camera';
+  autoZoomEnabled: boolean;
   micEnabled: boolean;
   micDeviceId: string;
   camDeviceId: string;
@@ -22,6 +23,7 @@ function isScriptableUrl(url?: string): boolean {
 async function loadPrefs(): Promise<PopupPrefs> {
   const defaults: PopupPrefs = {
     mode: 'tab',
+    autoZoomEnabled: true,
     micEnabled: true,
     micDeviceId: '',
     camDeviceId: '',
@@ -112,6 +114,7 @@ async function initPopup(): Promise<void> {
   const statusDot = document.getElementById('status-dot')!;
   const headingEl = document.getElementById('context-heading')!;
   const subEl = document.getElementById('context-sub')!;
+  const swAutoZoom = document.getElementById('sw-autozoom') as HTMLButtonElement | null;
   const swMic = document.getElementById('sw-mic') as HTMLButtonElement;
   const swAudio = document.getElementById('sw-audio') as HTMLButtonElement;
   const swCam = document.getElementById('sw-cam') as HTMLButtonElement;
@@ -159,6 +162,7 @@ async function initPopup(): Promise<void> {
     modeScreenBtn.classList.toggle('active', prefs.mode === 'screen');
     modeCameraBtn.classList.toggle('active', prefs.mode === 'camera');
 
+    swAutoZoom?.setAttribute('aria-checked', String(prefs.autoZoomEnabled));
     swMic.setAttribute('aria-checked', String(prefs.micEnabled));
     swAudio.setAttribute('aria-checked', String(prefs.systemAudioEnabled));
     swCam.setAttribute('aria-checked', String(prefs.mode === 'camera' ? true : prefs.webcamEnabled));
@@ -190,7 +194,9 @@ async function initPopup(): Promise<void> {
           // Keep default
         }
         headingEl.textContent = `1-Click Record on ${host}`;
-        subEl.textContent = 'Highlight, Draw, Text, Privacy Blur, Spotlight & Auto-Zoom';
+        subEl.textContent = prefs.autoZoomEnabled
+          ? 'Highlight, Draw, Text, Privacy Blur, Spotlight & Auto-Zoom'
+          : 'Normal 1× recording · Highlight, Draw, Text & Privacy Blur';
         btnStart.textContent = '● Record This Tab Now';
       } else {
         statusDot.classList.add('warn');
@@ -234,6 +240,7 @@ async function initPopup(): Promise<void> {
       void savePrefs(prefs);
     });
   };
+  if (swAutoZoom) bindSwitch(swAutoZoom, 'autoZoomEnabled');
   bindSwitch(swMic, 'micEnabled');
   bindSwitch(swAudio, 'systemAudioEnabled');
   bindSwitch(swCam, 'webcamEnabled');
@@ -262,6 +269,7 @@ async function initPopup(): Promise<void> {
           targetTabTitle: activeTab?.title,
           targetTabUrl: activeTab?.url,
           trackClicks: canCaptureTab && mode === 'screen',
+          autoZoomEnabled: prefs.autoZoomEnabled,
           micEnabled: prefs.micEnabled,
           systemAudioEnabled: prefs.systemAudioEnabled,
           countdownEnabled: prefs.countdownEnabled,

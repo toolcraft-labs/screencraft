@@ -392,6 +392,8 @@ export interface LoadedProject {
   screenVideoUrl: string;
   webcamVideoUrl?: string;
   telemetry: TelemetryData;
+  /** Whether Auto-Zoom was enabled when this recording was captured (false = open as Normal 1× video) */
+  initialAutoZoomEnabled?: boolean;
   /** Optional live-recorded annotations (e.g. from single-Window capture where OS excludes overlay windows) */
   annotations?: EditorAnnotation[];
   /** Optional pre-loaded word-level transcript (in primary source time) */
@@ -491,6 +493,7 @@ export interface ElectronAPI {
     webcamBuffer?: ArrayBuffer;
     telemetry: TelemetryData;
     annotations?: EditorAnnotation[];
+    autoZoomEnabled?: boolean;
   }) => Promise<LoadedProject>;
   listProjects: () => Promise<ProjectSummary[]>;
   loadProject: (projectId: string) => Promise<LoadedProject>;

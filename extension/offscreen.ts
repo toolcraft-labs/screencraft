@@ -13,6 +13,7 @@ interface OffscreenSession {
   audioCtx: AudioContext | null;
   micTrack: MediaStreamTrack | null;
   micEnabled: boolean;
+  autoZoomEnabled: boolean;
   pushToTalk: boolean;
   startWallMs: number;
   startPerfMs: number;
@@ -75,6 +76,7 @@ async function startTabCapture(msg: {
   micEnabled: boolean;
   micDeviceId?: string;
   systemAudioEnabled: boolean;
+  autoZoomEnabled?: boolean;
   pushToTalk: boolean;
 }): Promise<{ ok: boolean; warning?: string; error?: string }> {
   if (active) {
@@ -189,6 +191,7 @@ async function startTabCapture(msg: {
       audioCtx,
       micTrack,
       micEnabled: Boolean(micTrack) && !msg.pushToTalk,
+      autoZoomEnabled: msg.autoZoomEnabled !== false,
       pushToTalk: msg.pushToTalk,
       startWallMs,
       startPerfMs,
@@ -276,6 +279,7 @@ async function finalizeCapture(): Promise<void> {
       createdAt: new Date().toISOString(),
       screenBlob,
       telemetry,
+      autoZoomEnabled: sess.autoZoomEnabled,
     });
 
     chrome.runtime.sendMessage({

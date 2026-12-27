@@ -6,6 +6,7 @@ export interface StoredExtensionRecording {
   createdAt: string;
   screenBlob: Blob;
   telemetry: TelemetryData;
+  autoZoomEnabled?: boolean;
 }
 
 const DB_NAME = 'screencraft_ext_recordings_v1';

@@ -12,6 +12,7 @@ export interface ExtensionLaunchContext {
   mic?: boolean;
   sysAudio?: boolean;
   countdown?: boolean;
+  autoZoom?: boolean;
 }
 
 interface ChromeRuntimeLike {
@@ -73,6 +74,7 @@ export function parseExtensionLaunchContext(): ExtensionLaunchContext {
     mic: parseBool('mic'),
     sysAudio: parseBool('sysAudio'),
     countdown: parseBool('countdown'),
+    autoZoom: parseBool('autoZoom'),
   };
 }
 
@@ -97,6 +99,7 @@ export function consumeStoredExtensionRecording(
       dirPath: '',
       screenVideoUrl,
       telemetry: rec.telemetry,
+      initialAutoZoomEnabled: rec.autoZoomEnabled ?? true,
     };
   })();
 

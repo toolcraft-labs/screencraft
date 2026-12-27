@@ -322,4 +322,36 @@ describe('ScreenCraft v0.4.0 Studio & Automation Core', () => {
     useEditorStore.getState().loadProject(demo);
     expect(useEditorStore.getState().annotations).toHaveLength(0);
   });
+
+  it('supports pre-recording Normal 1× mode (initialAutoZoomEnabled=false) and non-destructive Studio zoom toggle, global scale presets, clear & undo', async () => {
+    const { useEditorStore } = await import('@/store/useEditorStore');
+    const demo = createSyntheticDemoProject();
+
+    // 1. Opening a project recorded with Auto-Zoom OFF starts in Normal 1× (zoomEnabled=false)
+    // while still keeping click-clustered zoomBlocks ready if the user flips Zoom ON later!
+    useEditorStore.getState().loadProject({
+      ...demo,
+      initialAutoZoomEnabled: false,
+    });
+    expect(useEditorStore.getState().zoomEnabled).toBe(false);
+    const initialCount = useEditorStore.getState().zoomBlocks.length;
+    expect(initialCount).toBeGreaterThanOrEqual(2);
+
+    // 2. Enabling Auto-Zoom in Studio immediately activates the preserved zoom blocks
+    useEditorStore.getState().setZoomEnabled(true);
+    expect(useEditorStore.getState().zoomEnabled).toBe(true);
+    expect(useEditorStore.getState().zoomBlocks).toHaveLength(initialCount);
+
+    // 3. Global 1.5× preset scales all zoom blocks uniformly
+    useEditorStore.getState().scaleAllZoomBlocks(1.5);
+    expect(useEditorStore.getState().zoomBlocks.every((b) => b.scale === 1.5)).toBe(true);
+
+    // 4. Clearing all zoom blocks empties the track and Undo restores them cleanly
+    useEditorStore.getState().clearAllZoomBlocks();
+    expect(useEditorStore.getState().zoomBlocks).toHaveLength(0);
+
+    useEditorStore.temporal.getState().undo();
+    expect(useEditorStore.getState().zoomBlocks).toHaveLength(initialCount);
+    expect(useEditorStore.getState().zoomBlocks.every((b) => b.scale === 1.5)).toBe(true);
+  });
 });
